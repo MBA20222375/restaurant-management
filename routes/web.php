@@ -26,6 +26,17 @@ use App\Http\Controllers\Waiter\DashboardController as WaiterDashboardController
 use App\Http\Controllers\Waiter\OrderController;
 use App\Http\Controllers\Waiter\ReservationController;
 use App\Http\Controllers\Waiter\TableController as WaiterTableController;
+use App\Livewire\Admin\MenuItems;
+use App\Livewire\Admin\TableBoard;
+use App\Livewire\Admin\Reports as AdminReports;
+use App\Livewire\Admin\Staff;
+use App\Livewire\Cashier\Bills as CashierBills;
+use App\Livewire\Admin\MenuStructure;
+use App\Livewire\KitchenBoard;
+use App\Livewire\Waiter\Floor;
+use App\Livewire\Waiter\OrderForm;
+use App\Livewire\Waiter\Reservations as WaiterReservations;
+use App\Livewire\Waiter\OrderPanel;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', fn () => redirect()->route('home'));
@@ -60,21 +71,39 @@ Route::middleware('auth')->group(function () {
 Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->group(function () {
     Route::get('/', [AdminDashboardController::class, 'index'])->name('dashboard');
 
-    Route::resource('users', UserController::class)->except(['show']);
-    Route::resource('sections', SectionController::class)->except(['show']);
+    Route::get('users', Staff::class)->name('users.index');
+    Route::get('users/create', fn () => redirect()->route('admin.users.index', ['create' => 1]))->name('users.create');
+    Route::get('users/{user}/edit', fn ($user) => redirect()->route('admin.users.index', ['edit' => $user]))->name('users.edit');
+    Route::resource('users', UserController::class)->except(['index', 'create', 'edit', 'show']);
+    Route::get('sections', MenuStructure::class)->name('sections.index')->defaults('type', 'sections');
+    Route::get('sections/create', fn () => redirect()->route('admin.sections.index'))->name('sections.create');
+    Route::get('sections/{section}/edit', fn ($section) => redirect()->route('admin.sections.index', ['edit' => $section]))->name('sections.edit');
+    Route::resource('sections', SectionController::class)->except(['index', 'create', 'edit', 'show']);
     Route::post('sections/{section}/move', [SectionController::class, 'move'])->name('sections.move');
 
-    Route::resource('categories', CategoryController::class)->except(['show']);
+    Route::get('categories', MenuStructure::class)->name('categories.index')->defaults('type', 'categories');
+    Route::get('categories/create', fn () => redirect()->route('admin.categories.index'))->name('categories.create');
+    Route::get('categories/{category}/edit', fn ($category) => redirect()->route('admin.categories.index', ['edit' => $category]))->name('categories.edit');
+    Route::resource('categories', CategoryController::class)->except(['index', 'create', 'edit', 'show']);
     Route::post('categories/{category}/move', [CategoryController::class, 'move'])->name('categories.move');
 
-    Route::resource('subcategories', SubcategoryController::class)->except(['show']);
+    Route::get('subcategories', MenuStructure::class)->name('subcategories.index')->defaults('type', 'subcategories');
+    Route::get('subcategories/create', fn () => redirect()->route('admin.subcategories.index'))->name('subcategories.create');
+    Route::get('subcategories/{subcategory}/edit', fn ($subcategory) => redirect()->route('admin.subcategories.index', ['edit' => $subcategory]))->name('subcategories.edit');
+    Route::resource('subcategories', SubcategoryController::class)->except(['index', 'create', 'edit', 'show']);
     Route::post('subcategories/{subcategory}/move', [SubcategoryController::class, 'move'])->name('subcategories.move');
 
-    Route::resource('items', MenuItemController::class)->except(['show']);
+    Route::get('items', MenuItems::class)->name('items.index');
+    Route::get('items/create', fn () => redirect()->route('admin.items.index', ['create' => 1]))->name('items.create');
+    Route::get('items/{item}/edit', fn ($item) => redirect()->route('admin.items.index', ['edit' => $item]))->name('items.edit');
+    Route::resource('items', MenuItemController::class)->except(['index', 'create', 'edit', 'show']);
     Route::get('options/categories', [MenuItemController::class, 'categoryOptions'])->name('options.categories');
     Route::get('options/subcategories', [MenuItemController::class, 'subcategoryOptions'])->name('options.subcategories');
 
-    Route::resource('tables', AdminTableController::class)->except(['show']);
+    Route::get('tables', TableBoard::class)->name('tables.index');
+    Route::get('tables/create', fn () => redirect()->route('admin.tables.index', ['create' => 1]))->name('tables.create');
+    Route::get('tables/{table}/edit', fn ($table) => redirect()->route('admin.tables.index', ['edit' => $table]))->name('tables.edit');
+    Route::resource('tables', AdminTableController::class)->except(['index', 'create', 'edit', 'show']);
     Route::get('tables/{table}/qr', [AdminTableController::class, 'qr'])->name('tables.qr');
     Route::get('tables/{table}/qr.png', [AdminTableController::class, 'qrPng'])->name('tables.qr.png');
     Route::post('tables/{table}/qr/regenerate', [AdminTableController::class, 'regenerate'])->name('tables.qr.regenerate');
@@ -93,7 +122,7 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
     Route::get('bills/{bill}', [AdminBillController::class, 'show'])->name('bills.show');
 
     Route::prefix('reports')->name('reports.')->group(function () {
-        Route::get('/', [ReportController::class, 'index'])->name('index');
+        Route::get('/', AdminReports::class)->name('index');
         Route::get('daily', [ReportController::class, 'daily'])->name('daily');
         Route::get('monthly', [ReportController::class, 'monthly'])->name('monthly');
         Route::get('custom', [ReportController::class, 'custom'])->name('custom');
@@ -110,9 +139,9 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
 // ---------------------------------------------------------------- waiter
 Route::middleware(['auth', 'role:waiter'])->prefix('waiter')->name('waiter.')->group(function () {
     Route::get('/', [WaiterDashboardController::class, 'index'])->name('dashboard');
-    Route::get('tables', [WaiterTableController::class, 'index'])->name('tables.index');
+    Route::get('tables', Floor::class)->name('tables.index');
 
-    Route::get('reservations', [ReservationController::class, 'index'])->name('reservations.index');
+    Route::get('reservations', WaiterReservations::class)->name('reservations.index');
     Route::get('reservations/create', [ReservationController::class, 'create'])->name('reservations.create');
     Route::post('reservations', [ReservationController::class, 'store'])->name('reservations.store');
     Route::get('reservations/{reservation}', [ReservationController::class, 'show'])->name('reservations.show');
@@ -123,9 +152,9 @@ Route::middleware(['auth', 'role:waiter'])->prefix('waiter')->name('waiter.')->g
     Route::post('reservations/{reservation}/no-show', [ReservationController::class, 'noShow'])->name('reservations.no-show');
 
     Route::get('orders', [OrderController::class, 'index'])->name('orders.index');
-    Route::get('orders/create', [OrderController::class, 'create'])->name('orders.create');
+    Route::get('orders/create', OrderForm::class)->name('orders.create');
     Route::post('orders', [OrderController::class, 'store'])->name('orders.store');
-    Route::get('orders/{order}', [OrderController::class, 'show'])->name('orders.show');
+    Route::get('orders/{order}', OrderPanel::class)->name('orders.show');
     Route::post('orders/{order}/items', [OrderController::class, 'addItem'])->name('orders.items.store');
     Route::put('orders/{order}/items/{item}', [OrderController::class, 'updateItem'])->name('orders.items.update');
     Route::delete('orders/{order}/items/{item}', [OrderController::class, 'removeItem'])->name('orders.items.destroy');
@@ -138,7 +167,7 @@ Route::middleware(['auth', 'role:waiter'])->prefix('waiter')->name('waiter.')->g
 // --------------------------------------------------------------- cashier
 Route::middleware(['auth', 'role:cashier'])->prefix('cashier')->name('cashier.')->group(function () {
     Route::get('/', [CashierDashboardController::class, 'index'])->name('dashboard');
-    Route::get('bills', [BillController::class, 'index'])->name('bills.index');
+    Route::get('bills', CashierBills::class)->name('bills.index');
     Route::get('bills/{bill}', [BillController::class, 'show'])->name('bills.show');
     Route::post('orders/{order}/bill', [BillController::class, 'store'])->name('bills.store');
     Route::post('bills/{bill}/pay', [BillController::class, 'pay'])->name('bills.pay');
@@ -148,7 +177,7 @@ Route::middleware(['auth', 'role:cashier'])->prefix('cashier')->name('cashier.')
 
 // --------------------------------------------------------------- kitchen
 Route::middleware(['auth', 'role:kitchen_staff'])->prefix('kitchen')->name('kitchen.')->group(function () {
-    Route::get('/', [KitchenController::class, 'index'])->name('index');
+    Route::get('/', KitchenBoard::class)->name('index');
     Route::get('feed', [KitchenController::class, 'feed'])->name('feed');
     Route::get('history', [KitchenController::class, 'history'])->name('history');
     Route::post('orders/{order}/start', [KitchenController::class, 'start'])->name('start');
