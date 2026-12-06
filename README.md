@@ -379,7 +379,7 @@ app/
                                 ReportService
 database/migrations             16 migrations
 database/seeders                settings, staff, menu, tables, offers, demo sales
-lang/en, lang/ar                UI strings (582 keys each)
+lang/en, lang/ar                UI strings (664 keys each, both languages in sync)
 resources/views                 Blade views per area
 public/vendor                   Tabler and Chart.js, vendored
 tests/Feature                   order flow, roles, public pages, API
