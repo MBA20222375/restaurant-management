@@ -171,6 +171,18 @@
 }
 
 .hero-menu .brand-mark { width: 3rem; height: 3rem; font-size: 1.1rem; }
+
+/* Tabler sets the body colour on headings, which overrides the hero card's light text. */
+.hero-menu h1,
+.hero-menu h2,
+.hero-menu h3,
+.hero-menu .h1,
+.hero-menu .h2,
+.hero-menu .h3 { color: inherit; }
+
+/* The public menu and table pages can be taller than the viewport. Vertically centring
+   a tall page pushes its header above the top of the window, so start those at the top. */
+.page-center:has(.hero-menu) { justify-content: flex-start; }
 .section-pill { border-radius: 999px; }
 .text-pre-wrap { white-space: pre-wrap; }
 .empty-state { padding: 2.5rem 1rem; text-align: center; color: var(--tblr-secondary-color); }
