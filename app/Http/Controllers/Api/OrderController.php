@@ -74,18 +74,39 @@ class OrderController extends ApiController
             'status' => ['required', Rule::in(Order::STATUSES)],
         ]);
 
-        if ($data['status'] === 'pending' && $order->status === 'draft') {
+        $target = $data['status'];
+        $current = $order->status;
+
+        // Only the three moves the front of house owns are accepted here.
+        // "preparing" and "ready" belong to the kitchen board, and "completed"
+        // is set when the bill is paid, so neither can be forced through this
+        // endpoint.
+        if (! in_array($target, ['pending', 'served', 'cancelled'], true)) {
+            return $this->fail(__('app.errors.generic'), [], 422);
+        }
+
+        if ($target === 'pending') {
+            if ($current !== 'draft') {
+                return $this->fail(__('app.orders.not_editable'), [], 422);
+            }
+
             if ($order->items()->count() === 0) {
                 return $this->fail(__('app.common.no_items'), [], 422);
             }
 
             $this->orders->place($order);
-        } elseif ($data['status'] === 'served') {
+        } elseif ($target === 'served') {
+            if ($current !== 'ready') {
+                return $this->fail(__('app.errors.generic'), [], 422);
+            }
+
             $this->orders->markServed($order);
-        } elseif ($data['status'] === 'cancelled') {
-            $this->orders->cancel($order);
         } else {
-            $order->update(['status' => $data['status']]);
+            if (in_array($current, ['completed', 'cancelled'], true)) {
+                return $this->fail(__('app.orders.not_editable'), [], 422);
+            }
+
+            $this->orders->cancel($order);
         }
 
         return $this->ok($this->payload($order->refresh()->load('items')), __('app.common.updated_success'));
@@ -118,7 +139,7 @@ class OrderController extends ApiController
 
     public function updateItem(Request $request, Order $order, OrderItem $item): JsonResponse
     {
-        abort_unless($item->order_id === $order->id, 404);
+        abort_unless((int) $item->order_id === (int) $order->id, 404);
 
         $data = $request->validate([
             'quantity' => ['required', 'integer', 'min:1', 'max:50'],
