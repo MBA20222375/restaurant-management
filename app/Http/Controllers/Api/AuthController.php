@@ -6,7 +6,9 @@ use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
 
 class AuthController extends ApiController
@@ -19,13 +21,25 @@ class AuthController extends ApiController
             'device_name' => ['nullable', 'string', 'max:100'],
         ]);
 
+        // Five attempts a minute per account and address, the same budget the
+        // web form uses, so the API is not a faster way to guess a password.
+        $throttleKey = 'api-login:'.mb_strtolower($credentials['email']).'|'.$request->ip();
+
+        if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
+            return $this->fail(__('app.auth.throttled'), [], 429);
+        }
+
         $user = User::where('email', $credentials['email'])->first();
 
         if (! $user || ! Hash::check($credentials['password'], $user->password)) {
+            RateLimiter::hit($throttleKey, 60);
+
             throw ValidationException::withMessages([
                 'email' => __('app.auth.failed'),
             ]);
         }
+
+        RateLimiter::clear($throttleKey);
 
         if (! $user->is_active) {
             return $this->fail(__('app.auth.inactive'), [], 403);
@@ -50,7 +64,7 @@ class AuthController extends ApiController
         $data = $request->validate([
             'name' => ['required', 'string', 'min:3', 'max:120'],
             'email' => ['required', 'email', 'max:150', 'unique:users,email'],
-            'password' => ['required', 'string', 'min:8', 'confirmed'],
+            'password' => ['required', 'string', Password::min(8)->letters()->numbers(), 'confirmed'],
             'role' => ['required', Rule::in(User::ROLES)],
             'phone' => ['nullable', 'string', 'max:20'],
         ]);
@@ -87,7 +101,7 @@ class AuthController extends ApiController
     {
         $data = $request->validate([
             'current_password' => ['required', 'string'],
-            'password' => ['required', 'string', 'min:8', 'confirmed'],
+            'password' => ['required', 'string', Password::min(8)->letters()->numbers(), 'confirmed'],
         ]);
 
         if (! Hash::check($data['current_password'], $request->user()->password)) {
