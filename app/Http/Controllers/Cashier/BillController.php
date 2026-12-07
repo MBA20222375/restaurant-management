@@ -10,6 +10,7 @@ use App\Services\BillService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use RuntimeException;
@@ -101,12 +102,24 @@ class BillController extends Controller
             'void_reason' => ['required', 'string', 'max:255'],
         ]);
 
+        // The manager override is a password check, so it gets the same budget
+        // as a sign-in attempt instead of unlimited guesses.
+        $throttleKey = 'bill-void:'.$request->user()->id;
+
+        if (RateLimiter::tooManyAttempts($throttleKey, 10)) {
+            abort(429, __('app.auth.throttled'));
+        }
+
         $authorised = User::where('role', User::ROLE_ADMIN)->get()
             ->contains(fn (User $admin) => Hash::check($data['admin_password'], $admin->password));
 
         if (! $authorised) {
+            RateLimiter::hit($throttleKey, 60);
+
             return back()->withErrors(['admin_password' => __('app.billing.void_wrong_password')]);
         }
+
+        RateLimiter::clear($throttleKey);
 
         $this->bills->void($bill, $request->user(), $data['void_reason']);
 

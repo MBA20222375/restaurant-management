@@ -9,6 +9,7 @@ use App\Services\BillService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\Rule;
 use RuntimeException;
 
@@ -70,7 +71,25 @@ class BillController extends ApiController
             'payment_status' => ['nullable', Rule::in(Bill::PAYMENT_STATUSES)],
         ]);
 
-        $bill->update(array_filter($data, fn ($value) => $value !== null));
+        // Marking a bill paid goes through the payment service, which records
+        // the amount, the paid time and closes the order. Writing the status
+        // straight onto the row left a paid bill with no payment behind it.
+        if (($data['payment_status'] ?? null) === 'paid') {
+            $method = $data['payment_method'] ?? $bill->payment_method ?? 'cash';
+
+            try {
+                $this->bills->pay($bill, $method, null);
+            } catch (RuntimeException $exception) {
+                return $this->fail($exception->getMessage(), [], 422);
+            }
+
+            return $this->ok($this->payload($bill->refresh()->load('order.items')), __('app.common.updated_success'));
+        }
+
+        $bill->update(array_filter([
+            'payment_method' => $data['payment_method'] ?? null,
+            'payment_status' => $data['payment_status'] ?? null,
+        ], fn ($value) => $value !== null));
 
         return $this->ok($this->payload($bill->refresh()->load('order.items')), __('app.common.updated_success'));
     }
@@ -114,6 +133,15 @@ class BillController extends ApiController
         ]);
 
         $user = $request->user();
+
+        // The manager override is a password check, so it gets the same budget
+        // as a sign-in attempt instead of unlimited guesses.
+        $throttleKey = 'bill-void:'.$user->id;
+
+        if (RateLimiter::tooManyAttempts($throttleKey, 10)) {
+            return $this->fail(__('app.auth.throttled'), [], 429);
+        }
+
         $authorised = $user->isAdmin();
 
         if (! $authorised && ! empty($data['admin_password'])) {
@@ -122,8 +150,12 @@ class BillController extends ApiController
         }
 
         if (! $authorised) {
+            RateLimiter::hit($throttleKey, 60);
+
             return $this->fail(__('app.billing.void_wrong_password'), [], 403);
         }
+
+        RateLimiter::clear($throttleKey);
 
         $this->bills->void($bill, $user, $data['void_reason']);
 
