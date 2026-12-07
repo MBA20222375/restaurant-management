@@ -103,6 +103,8 @@ class OrderController extends Controller
 
     public function addItem(Request $request, Order $order): RedirectResponse
     {
+        $this->authorizeOrder($request, $order);
+
         if (! $order->isEditable()) {
             return back()->withErrors(['order' => __('app.orders.not_editable')]);
         }
@@ -126,7 +128,9 @@ class OrderController extends Controller
 
     public function updateItem(Request $request, Order $order, OrderItem $item): RedirectResponse
     {
-        abort_unless($item->order_id === $order->id, 404);
+        $this->authorizeOrder($request, $order);
+
+        abort_unless((int) $item->order_id === (int) $order->id, 404);
 
         if (! $order->isEditable()) {
             return back()->withErrors(['order' => __('app.orders.not_editable')]);
@@ -153,9 +157,11 @@ class OrderController extends Controller
         return back()->with('status', __('app.orders.item_updated'));
     }
 
-    public function removeItem(Order $order, OrderItem $item): RedirectResponse
+    public function removeItem(Request $request, Order $order, OrderItem $item): RedirectResponse
     {
-        abort_unless($item->order_id === $order->id, 404);
+        $this->authorizeOrder($request, $order);
+
+        abort_unless((int) $item->order_id === (int) $order->id, 404);
 
         if (! $order->isEditable()) {
             return back()->withErrors(['order' => __('app.orders.not_editable')]);
@@ -167,8 +173,10 @@ class OrderController extends Controller
         return back()->with('status', __('app.orders.item_removed'));
     }
 
-    public function place(Order $order): RedirectResponse
+    public function place(Request $request, Order $order): RedirectResponse
     {
+        $this->authorizeOrder($request, $order);
+
         if (! $order->isEditable()) {
             return back()->withErrors(['order' => __('app.orders.not_editable')]);
         }
@@ -188,6 +196,20 @@ class OrderController extends Controller
     /**
      * Printable kitchen order ticket (auto-prints when opened).
      */
+    /**
+     * A waiter works the orders they took; managers may work any of them.
+     */
+    private function authorizeOrder(Request $request, Order $order): void
+    {
+        $user = $request->user();
+
+        abort_unless(
+            $user->isAdmin() || (int) $order->waiter_id === (int) $user->id,
+            403,
+            __('app.errors.forbidden'),
+        );
+    }
+
     public function kot(Order $order): View
     {
         $order->load(['items', 'table', 'waiter']);
@@ -195,8 +217,10 @@ class OrderController extends Controller
         return view('waiter.orders.kot', ['order' => $order]);
     }
 
-    public function served(Order $order): RedirectResponse
+    public function served(Request $request, Order $order): RedirectResponse
     {
+        $this->authorizeOrder($request, $order);
+
         if ($order->status !== 'ready') {
             return back()->withErrors(['order' => __('app.errors.generic')]);
         }
@@ -206,8 +230,10 @@ class OrderController extends Controller
         return back()->with('status', __('app.orders.served'));
     }
 
-    public function cancel(Order $order): RedirectResponse
+    public function cancel(Request $request, Order $order): RedirectResponse
     {
+        $this->authorizeOrder($request, $order);
+
         if (in_array($order->status, ['completed', 'cancelled'], true)) {
             return back()->withErrors(['order' => __('app.orders.not_editable')]);
         }
