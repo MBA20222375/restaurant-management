@@ -36,7 +36,7 @@ Route::middleware('guest')->group(function () {
     Route::post('/login', [LoginController::class, 'login'])->middleware('throttle:5,1');
 });
 
-Route::post('/logout', [LoginController::class, 'logout'])->middleware('auth')->name('logout');
+Route::post('/logout', [LoginController::class, 'logout'])->middleware(['auth', 'active'])->name('logout');
 
 Route::get('/locale/{locale}', [LocaleController::class, 'switch'])->name('locale.switch');
 
@@ -48,7 +48,7 @@ Route::post('/table/{tableNumber}/{token}/call', [PublicTableController::class, 
     ->middleware('throttle:10,1')->name('public.table.call');
 
 // ------------------------------------------------------------- signed in
-Route::middleware('auth')->group(function () {
+Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/home', [HomeController::class, 'index'])->name('home');
 
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
@@ -57,7 +57,7 @@ Route::middleware('auth')->group(function () {
 });
 
 // ----------------------------------------------------------------- admin
-Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->group(function () {
+Route::middleware(['auth', 'active', 'role:admin'])->prefix('admin')->name('admin.')->group(function () {
     Route::get('/', [AdminDashboardController::class, 'index'])->name('dashboard');
 
     Route::resource('users', UserController::class)->except(['show']);
@@ -108,7 +108,7 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
 });
 
 // ---------------------------------------------------------------- waiter
-Route::middleware(['auth', 'role:waiter'])->prefix('waiter')->name('waiter.')->group(function () {
+Route::middleware(['auth', 'active', 'role:waiter'])->prefix('waiter')->name('waiter.')->group(function () {
     Route::get('/', [WaiterDashboardController::class, 'index'])->name('dashboard');
     Route::get('tables', [WaiterTableController::class, 'index'])->name('tables.index');
 
@@ -136,18 +136,20 @@ Route::middleware(['auth', 'role:waiter'])->prefix('waiter')->name('waiter.')->g
 });
 
 // --------------------------------------------------------------- cashier
-Route::middleware(['auth', 'role:cashier'])->prefix('cashier')->name('cashier.')->group(function () {
+Route::middleware(['auth', 'active', 'role:cashier'])->prefix('cashier')->name('cashier.')->group(function () {
     Route::get('/', [CashierDashboardController::class, 'index'])->name('dashboard');
     Route::get('bills', [BillController::class, 'index'])->name('bills.index');
     Route::get('bills/{bill}', [BillController::class, 'show'])->name('bills.show');
     Route::post('orders/{order}/bill', [BillController::class, 'store'])->name('bills.store');
     Route::post('bills/{bill}/pay', [BillController::class, 'pay'])->name('bills.pay');
-    Route::post('bills/{bill}/void', [BillController::class, 'void'])->name('bills.void');
+    Route::post('bills/{bill}/void', [BillController::class, 'void'])
+        ->middleware('throttle:20,1')
+        ->name('bills.void');
     Route::get('bills/{bill}/receipt', [BillController::class, 'receipt'])->name('bills.receipt');
 });
 
 // --------------------------------------------------------------- kitchen
-Route::middleware(['auth', 'role:kitchen_staff'])->prefix('kitchen')->name('kitchen.')->group(function () {
+Route::middleware(['auth', 'active', 'role:kitchen_staff'])->prefix('kitchen')->name('kitchen.')->group(function () {
     Route::get('/', [KitchenController::class, 'index'])->name('index');
     Route::get('feed', [KitchenController::class, 'feed'])->name('feed');
     Route::get('history', [KitchenController::class, 'history'])->name('history');
