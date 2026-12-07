@@ -6,6 +6,7 @@ use App\Services\ReportService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\Response;
 
 class ReportController extends ApiController
@@ -14,6 +15,8 @@ class ReportController extends ApiController
 
     public function daily(Request $request): JsonResponse
     {
+        $this->validatedFilters($request);
+
         $date = $request->filled('date') ? Carbon::parse($request->date('date')) : now();
         $from = $date->copy()->startOfDay();
         $to = $date->copy()->endOfDay();
@@ -30,6 +33,8 @@ class ReportController extends ApiController
 
     public function monthly(Request $request): JsonResponse
     {
+        $this->validatedFilters($request);
+
         $month = (int) $request->input('month', now()->month);
         $year = (int) $request->input('year', now()->year);
         $from = Carbon::create($year, $month, 1)->startOfMonth();
@@ -57,6 +62,8 @@ class ReportController extends ApiController
 
     public function custom(Request $request): JsonResponse
     {
+        $this->validatedFilters($request);
+
         $from = $request->filled('start') ? Carbon::parse($request->date('start')) : now()->subDays(6);
         $to = $request->filled('end') ? Carbon::parse($request->date('end')) : now();
 
@@ -72,6 +79,8 @@ class ReportController extends ApiController
 
     public function popularItems(Request $request): JsonResponse
     {
+        $this->validatedFilters($request);
+
         $from = $request->filled('start') ? Carbon::parse($request->date('start')) : now()->subDays(29);
         $to = $request->filled('end') ? Carbon::parse($request->date('end')) : now();
 
@@ -96,6 +105,8 @@ class ReportController extends ApiController
 
     public function offersPerformance(Request $request): JsonResponse
     {
+        $this->validatedFilters($request);
+
         $from = $request->filled('start') ? Carbon::parse($request->date('start')) : now()->subDays(29);
         $to = $request->filled('end') ? Carbon::parse($request->date('end')) : now();
 
@@ -112,6 +123,8 @@ class ReportController extends ApiController
 
     public function tableUtilization(Request $request): JsonResponse
     {
+        $this->validatedFilters($request);
+
         $from = $request->filled('start') ? Carbon::parse($request->date('start')) : now()->subDays(29);
         $to = $request->filled('end') ? Carbon::parse($request->date('end')) : now();
 
@@ -127,10 +140,40 @@ class ReportController extends ApiController
         ]));
     }
 
+    /**
+     * Reject a malformed date before Carbon is handed a string it cannot
+     * parse, so a bad query string is a 422 instead of a server error.
+     *
+     * @return array<string, mixed>
+     */
+    private function validatedFilters(Request $request): array
+    {
+        return $request->validate([
+            'date' => ['nullable', 'date'],
+            'from' => ['nullable', 'date'],
+            'to' => ['nullable', 'date'],
+            'start' => ['nullable', 'date'],
+            'end' => ['nullable', 'date'],
+            'compare_from' => ['nullable', 'date'],
+            'compare_to' => ['nullable', 'date'],
+            'month' => ['nullable', 'integer', 'between:1,12'],
+            'year' => ['nullable', 'integer', 'between:2000,2100'],
+        ]);
+    }
+
     public function export(Request $request): Response
     {
-        $type = $request->string('type', 'daily')->toString();
-        $format = $request->string('format', 'csv')->toString();
+        $this->validatedFilters($request);
+
+        // The type and the format pick the data set and end up in the download
+        // filename, so they are matched against a list rather than trusted.
+        $choice = $request->validate([
+            'type' => ['nullable', 'string', Rule::in(['daily'])],
+            'format' => ['nullable', 'string', Rule::in(['csv', 'json'])],
+        ]);
+
+        $type = $choice['type'] ?? 'daily';
+        $format = $choice['format'] ?? 'csv';
 
         $from = $request->filled('start') ? Carbon::parse($request->date('start')) : now()->subDays(29);
         $to = $request->filled('end') ? Carbon::parse($request->date('end')) : now();

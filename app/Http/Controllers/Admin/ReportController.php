@@ -10,6 +10,7 @@ use App\Services\ReportService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -24,6 +25,8 @@ class ReportController extends Controller
 
     public function daily(Request $request): View
     {
+        $this->validatedFilters($request);
+
         $date = $request->filled('date') ? Carbon::parse($request->date('date')) : now();
         $from = $date->copy()->startOfDay();
         $to = $date->copy()->endOfDay();
@@ -69,6 +72,8 @@ class ReportController extends Controller
 
     public function custom(Request $request): View
     {
+        $this->validatedFilters($request);
+
         $from = $request->filled('from') ? Carbon::parse($request->date('from')) : now()->subDays(6);
         $to = $request->filled('to') ? Carbon::parse($request->date('to')) : now();
 
@@ -98,6 +103,8 @@ class ReportController extends Controller
 
     public function popularItems(Request $request): View
     {
+        $this->validatedFilters($request);
+
         $from = $request->filled('from') ? Carbon::parse($request->date('from')) : now()->subDays(29);
         $to = $request->filled('to') ? Carbon::parse($request->date('to')) : now();
 
@@ -133,6 +140,8 @@ class ReportController extends Controller
 
     public function offersPerformance(Request $request): View
     {
+        $this->validatedFilters($request);
+
         $from = $request->filled('from') ? Carbon::parse($request->date('from')) : now()->subDays(29);
         $to = $request->filled('to') ? Carbon::parse($request->date('to')) : now();
 
@@ -145,6 +154,8 @@ class ReportController extends Controller
 
     public function tableUtilization(Request $request): View
     {
+        $this->validatedFilters($request);
+
         $from = $request->filled('from') ? Carbon::parse($request->date('from')) : now()->subDays(29);
         $to = $request->filled('to') ? Carbon::parse($request->date('to')) : now();
 
@@ -163,8 +174,17 @@ class ReportController extends Controller
      */
     public function export(Request $request): Response
     {
-        $type = $request->string('type', 'daily')->toString();
-        $format = $request->string('format', 'csv')->toString();
+        $this->validatedFilters($request);
+
+        // The type and the format end up in the download filename and pick the
+        // data set, so they are matched against a list rather than trusted.
+        $choice = $request->validate([
+            'type' => ['nullable', 'string', Rule::in(['daily', 'popular', 'offers', 'tables'])],
+            'format' => ['nullable', 'string', Rule::in(['csv', 'pdf'])],
+        ]);
+
+        $type = $choice['type'] ?? 'daily';
+        $format = $choice['format'] ?? 'csv';
 
         $from = $request->filled('from') ? Carbon::parse($request->date('from')) : now()->subDays(29);
         $to = $request->filled('to') ? Carbon::parse($request->date('to')) : now();
@@ -193,6 +213,27 @@ class ReportController extends Controller
 
             fclose($handle);
         }, $filename.'.csv', ['Content-Type' => 'text/csv']);
+    }
+
+    /**
+     * Reject a malformed date before Carbon is handed a string it cannot
+     * parse, so a bad query string is a 422 instead of a server error.
+     *
+     * @return array<string, mixed>
+     */
+    private function validatedFilters(Request $request): array
+    {
+        return $request->validate([
+            'date' => ['nullable', 'date'],
+            'from' => ['nullable', 'date'],
+            'to' => ['nullable', 'date'],
+            'start' => ['nullable', 'date'],
+            'end' => ['nullable', 'date'],
+            'compare_from' => ['nullable', 'date'],
+            'compare_to' => ['nullable', 'date'],
+            'month' => ['nullable', 'integer', 'between:1,12'],
+            'year' => ['nullable', 'integer', 'between:2000,2100'],
+        ]);
     }
 
     /**
